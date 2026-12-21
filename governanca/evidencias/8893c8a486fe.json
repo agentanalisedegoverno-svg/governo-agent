@@ -1,0 +1,120 @@
+{
+  "context": {
+    "sha": "8893c8a486feab25c09a701bf8a28ce9a43fa679",
+    "branch": "main",
+    "repository": "agentanalisedegoverno-svg/governo-agent",
+    "actor": "agentanalisedegoverno-svg",
+    "event": "schedule",
+    "run_id": "50863120237"
+  },
+  "result": {
+    "summary": "gemini: Avaliacao de governanca executada com foco em engenharia de software, arquitetura do Knowledge Repository, seguranca, privacidade e ciclo de vida de dados. O projeto apresenta arquitetura coerente e separacao estruturada de responsabilidades no motor de atestados e nos pipelines documentais. Foram identificadas oportunidades de melhoria de severidade media relacionadas a divergencia de versao do SDK Anthropic em requirements.txt, ausencia de automacao dos marcos de expurgo (completed_at/expires_at) exigidos pela politica de retencao de dados, uso de chave tecnica unica sem rate limiting na API e identificador de modelo padrao desatualizado no pipeline documental.",
+    "overall_risk": "medium",
+    "decision": "pass_with_recommendations",
+    "findings": [
+      {
+        "id": "GEMINI-FIND-ENG-001",
+        "title": "Incompatibilidade e pinning inexistente do SDK Anthropic em requirements.txt",
+        "category": "maintainability",
+        "severity": "medium",
+        "confidence": "high",
+        "evidence": "O arquivo requirements.txt declara 'anthropic>=1.0.0,<1.1.0', enquanto requirements-product.txt e requirements-governance.txt adotam 'anthropic>=0.120.2,<0.121.0'. No ecossistema atual do SDK Anthropic, a linha 1.0.0 nao e distribuida no indice oficial, inviabilizando a instalacao no workflow .github/workflows/analise.yml.",
+        "impact": "Falha imediata no passo de instalacao de dependencias do workflow analise.yml ao ser acionado em execucoes manuais ou pushes em casos/**.",
+        "recommendation": "Alinhar a especificacao do pacote anthropic em requirements.txt para 'anthropic>=0.120.2,<0.121.0', harmonizando os manifests de dependencia de todo o repositorio.",
+        "affected_files": [
+          "requirements.txt",
+          ".github/workflows/analise.yml"
+        ],
+        "origin": "ai:gemini"
+      },
+      {
+        "id": "GEMINI-FIND-PRIV-001",
+        "title": "Ausencia de campos de ciclo de vida e rotina de expurgo no motor de atestados",
+        "category": "privacy",
+        "severity": "medium",
+        "confidence": "high",
+        "evidence": "A politica governanca/politicas/RETENCAO_DADOS.md exige que documentos, textos extraidos e pareceres integrais nao sejam mantidos por mais de 10 dias corridos apos a conclusao, registrando completed_at e expires_at. O modelo RegistroAnalise em motor_atestados/modelos.py e a classe RepositorioAnalises em motor_atestados/repositorio.py persistem registros indefinidamente em .motor-data/ sem campos de expiracao ou rotina automatizada de expurgo.",
+        "impact": "Risco de acumulacao e retencao excessiva de dados em ambiente compartilhado ou de piloto caso a rotina manual nao seja executada com rigor.",
+        "recommendation": "Adicionar os campos completed_at e expires_at no contrato de RegistroAnalise e desenvolver comando idempotente de expurgo conforme previsto na secao 7 da politica de retencao de dados antes da ampliacao do piloto.",
+        "affected_files": [
+          "motor_atestados/modelos.py",
+          "motor_atestados/repositorio.py",
+          "governanca/politicas/RETENCAO_DADOS.md"
+        ],
+        "origin": "ai:gemini"
+      },
+      {
+        "id": "GEMINI-FIND-SEC-001",
+        "title": "Chave de API estatica compartilhada e ausencia de rate limiting no endpoint de analises",
+        "category": "security",
+        "severity": "medium",
+        "confidence": "high",
+        "evidence": "Em motor_atestados/api.py, a protecao dos endpoints depende exclusivamente do header X-API-Key confrontado com a variavel MOTOR_API_KEY. Nao ha diferenciacao de identidade por requisitante nem controle de taxa (rate limiting) para requisicoes multipart concorrentes.",
+        "impact": "Impossibilidade de responsabilizacao individual no piloto com multiplos usuarios e risco de esgotamento de recursos ou cotas de API caso ocorram multiplos uploads pesados em curto intervalo.",
+        "recommendation": "Adicionar controle de taxa de requisicoes por IP/token no reverse proxy ou na aplicacao e planejar integracao com IdP/tokens de usuario (RBAC) para etapas posteriores ao piloto.",
+        "affected_files": [
+          "motor_atestados/api.py",
+          "PLANO_PILOTO_10_USUARIOS.md"
+        ],
+        "origin": "ai:gemini"
+      },
+      {
+        "id": "GEMINI-FIND-AI-001",
+        "title": "Identificador de modelo de IA ficticio ou inexistente no agente documental",
+        "category": "ai",
+        "severity": "medium",
+        "confidence": "high",
+        "evidence": "Em agente/executar.py, a constante MODELO_PADRAO esta fixada em 'claude-opus-5'. Esse identificador nao corresponde a modelos atualmente servidos pela Messages API da Anthropic.",
+        "impact": "Requisicoes acionadas sem definicao explicita de modelo no metadado do prompt falharao com erro de modelo nao encontrado ao interagir com o provedor.",
+        "recommendation": "Atualizar a constante para um identificador de modelo homologado e suportado pela API, documentando a versao no catalogo de modelos do projeto.",
+        "affected_files": [
+          "agente/executar.py"
+        ],
+        "origin": "ai:gemini"
+      }
+    ],
+    "architecture_decisions": [
+      {
+        "title": "[gemini] ADR-0002: Implementacao do Ciclo de Vida e Expurgo Automatizado no Motor de Atestados",
+        "status": "proposed",
+        "context": "A solucao adota politica estrita de expurgo em ate 10 dias corridos para textos, pareceres e arquivos temporarios em .motor-data/. O motor 0.1 armazena registros de analise sem calcular prazos de expiracao, dependendo de higienizacao operacional manual durante o piloto inicial.",
+        "decision": "Adicionar completed_at e expires_at (completed_at + 10 dias) aos registros imutaveis de analise e implementar rotina idempotente de expurgo disparavel via cron ou tarefa de manutencao do host.",
+        "consequences": "Garante conformidade com RETENCAO_DADOS.md e principios de minimizacao de dados, evitando persistencia indefinida e estabelecendo auditoria clara sobre o momento da eliminacao."
+      }
+    ],
+    "knowledge_updates": [],
+    "proposed_patches": [],
+    "execution_status": "degraded",
+    "quorum": {
+      "minimum": 2,
+      "successful": 1,
+      "reached": false
+    },
+    "provider_runs": [
+      {
+        "provider": "gemini",
+        "status": "success",
+        "model": "gemini-3.7-flash",
+        "usage": {
+          "input_tokens": 0,
+          "output_tokens": 0
+        }
+      },
+      {
+        "provider": "anthropic",
+        "status": "failed",
+        "error_type": "missing_credentials",
+        "message": "ANTHROPIC_API_KEY nao configurada."
+      },
+      {
+        "provider": "openai",
+        "status": "failed",
+        "error_type": "RateLimitError",
+        "message": "Error code: 429 - You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/."
+      }
+    ],
+    "rejected_knowledge_updates": [],
+    "applied_patches": [],
+    "rejected_patches": []
+  }
+}
